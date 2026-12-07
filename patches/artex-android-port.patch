@@ -604,8 +604,196 @@ index e9c65b9..3112f18 100644
            {selected ? (
              <ChatView
                key={selected.id}
+diff --git a/web/src/app/(main)/function/tasks/detail/_tabs/broadcast-tab.tsx b/web/src/app/(main)/function/tasks/detail/_tabs/broadcast-tab.tsx
+index dc427bd..bb5101d 100644
+--- a/web/src/app/(main)/function/tasks/detail/_tabs/broadcast-tab.tsx
++++ b/web/src/app/(main)/function/tasks/detail/_tabs/broadcast-tab.tsx
+@@ -310,7 +310,7 @@ function RelatedList({
+                       <span className="truncate">{summaryOf(node) || t("Node #{id}", { id: node.id })}</span>
+                     </button>
+                   </HoverCardTrigger>
+-                  <HoverCardContent align="start" className="w-96">
++                  <HoverCardContent align="start" className="w-[min(24rem,calc(100vw-2rem))]">
+                     <RelatedNodeCard node={node} assets={assets[node.id] ?? []} />
+                   </HoverCardContent>
+                 </HoverCard>
+@@ -350,7 +350,7 @@ function BroadcastRow({
+   const downstream = edges.filter((e) => e.src === node.id).map((e) => ({ rel: e.rel, id: e.dst }));
+ 
+   return (
+-    <div className={cn("relative grid grid-cols-[4.5rem_1.75rem_1fr] gap-x-2", fresh && "bg-primary/5")}>
++    <div className={cn("relative grid grid-cols-[3.6rem_1.5rem_1fr] gap-x-1.5 sm:grid-cols-[4.5rem_1.75rem_1fr] sm:gap-x-2", fresh && "bg-primary/5")}>
+       {/* Time column */}
+       <div className="py-3 text-right text-xs text-muted-foreground tabular-nums">
+         <div>{Number.isNaN(ts) ? "--:--:--" : clockFmt.format(ts)}</div>
+@@ -400,7 +400,7 @@ function BroadcastRow({
+         </button>
+ 
+         {open && (
+-          <div className="mt-2 ml-5 flex flex-col gap-3 rounded-md border bg-muted/30 p-3">
++          <div className="mt-2 ml-0 flex flex-col gap-3 rounded-md border bg-muted/30 p-2.5 sm:ml-5 sm:p-3">
+             <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+               <span>
+                 {t("Node")} <code className="font-mono">#{node.id}</code>
+@@ -674,7 +674,7 @@ export function BroadcastTab({ taskId }: { taskId: string }) {
+         ) : (
+           groups.map((group) => (
+             <div key={group.day}>
+-              <div className="py-2 pl-[6.25rem] text-xs font-medium text-muted-foreground">{group.day}</div>
++              <div className="py-2 pl-[5.25rem] text-xs font-medium text-muted-foreground sm:pl-[6.25rem]">{group.day}</div>
+               {group.rows.map((node) => (
+                 <BroadcastRow
+                   key={node.id}
+diff --git a/web/src/app/(main)/function/tasks/detail/_tabs/findings-tab.tsx b/web/src/app/(main)/function/tasks/detail/_tabs/findings-tab.tsx
+index 09b7c85..0465a83 100644
+--- a/web/src/app/(main)/function/tasks/detail/_tabs/findings-tab.tsx
++++ b/web/src/app/(main)/function/tasks/detail/_tabs/findings-tab.tsx
+@@ -54,83 +54,85 @@ function Row({
+   const [open, setOpen] = React.useState(false);
+   return (
+     <div className="border-b last:border-b-0">
+-      <div className="flex w-full items-center gap-3 px-4 py-3 text-sm hover:bg-accent/40">
++      <div className="flex w-full flex-col gap-2 px-3 py-3 text-sm hover:bg-accent/40 sm:px-4 md:flex-row md:items-center md:gap-3">
+         <button
+           type="button"
+           onClick={() => setOpen((o) => !o)}
+-          className="flex min-w-0 flex-1 items-center gap-3 text-left"
++          className="flex w-full min-w-0 flex-1 items-start gap-2.5 text-left md:items-center md:gap-3"
+         >
+           <ChevronRightIcon
+-            className={cn("size-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-90")}
++            className={cn("mt-0.5 size-4 shrink-0 text-muted-foreground transition-transform md:mt-0", open && "rotate-90")}
+           />
+           <StatusBadge domain="severity" value={f.severity} dot />
+           <div className="flex min-w-0 flex-1 flex-col gap-1">
+-            <div className="flex min-w-0 items-center gap-2">
+-              <span className="truncate font-medium">{findingLabel(f)}</span>
++            <div className="flex min-w-0 flex-wrap items-center gap-1.5 md:flex-nowrap md:gap-2">
++              <span className="line-clamp-2 font-medium break-words md:truncate md:line-clamp-none">{findingLabel(f)}</span>
+               {f.inherited && f.source_task_id && (
+                 <Badge variant="outline" className="shrink-0">
+                   {t("Source #{id} · read-only", { id: f.source_task_id })}
+                 </Badge>
+               )}
+             </div>
+-            <span className="truncate text-xs text-muted-foreground">{f.summary}</span>
++            <span className="line-clamp-2 text-xs text-muted-foreground break-words md:truncate md:line-clamp-none">{f.summary}</span>
+           </div>
+         </button>
+-        <Badge variant="outline">{t("Traffic evidence {count}", { count: f.traffic_count ?? 0 })}</Badge>
+-        {f.assets && f.assets.length > 0 && (
+-          <div className="hidden shrink-0 flex-wrap justify-end gap-1 sm:flex">
+-            {f.assets.slice(0, 2).map((a) => (
+-              <code
+-                key={a.id}
+-                className="max-w-[10rem] truncate rounded bg-muted px-1.5 py-0.5 font-mono text-xs"
+-                title={`${a.type} · ${a.label}`}
+-              >
+-                {a.label}
+-              </code>
+-            ))}
+-            {f.assets.length > 2 && <span className="text-xs text-muted-foreground">+{f.assets.length - 2}</span>}
+-          </div>
+-        )}
+-        {f.finding_id && !f.inherited ? (
+-          <Select value={f.status} onValueChange={(v) => onStatus(f, v as FindingStatus)}>
+-            <SelectTrigger size="sm" className="h-7 w-28 shrink-0 border-none px-1 shadow-none focus-visible:ring-0">
+-              <StatusBadge domain="finding" value={f.status} dot />
+-            </SelectTrigger>
+-            <SelectContent position="popper" align="end">
+-              <SelectGroup>
+-                {FINDING_STATUSES.map((st) => (
+-                  <SelectItem key={st} value={st}>
+-                    {statusMeta("finding", st).label}
+-                  </SelectItem>
+-                ))}
+-              </SelectGroup>
+-            </SelectContent>
+-          </Select>
+-        ) : (
+-          <StatusBadge domain="finding" value={f.status} dot />
+-        )}
+-        <span className="hidden shrink-0 text-xs text-muted-foreground md:block">
+-          {new Date(f.ts).toLocaleString(intlLocale)}
+-        </span>
+-        {f.finding_id && (
+-          <Link
+-            href={
+-              f.inherited
+-                ? `/function/findings/detail?id=${f.finding_id}&context_task=${contextTaskId}`
+-                : `/function/findings/detail?id=${f.finding_id}`
+-            }
+-            className="text-muted-foreground hover:text-primary inline-flex shrink-0 items-center gap-0.5 text-xs"
+-            title={t("View vulnerability details")}
+-          >
+-            {t("Details")}
+-            <ArrowUpRightIcon className="size-3" />
+-          </Link>
+-        )}
++        <div className="flex flex-wrap items-center gap-2 pl-6 md:shrink-0 md:flex-nowrap md:gap-3 md:pl-0">
++          <Badge variant="outline" className="shrink-0">{t("Traffic evidence {count}", { count: f.traffic_count ?? 0 })}</Badge>
++          {f.assets && f.assets.length > 0 && (
++            <div className="hidden shrink-0 flex-wrap justify-end gap-1 sm:flex">
++              {f.assets.slice(0, 2).map((a) => (
++                <code
++                  key={a.id}
++                  className="max-w-[10rem] truncate rounded bg-muted px-1.5 py-0.5 font-mono text-xs"
++                  title={`${a.type} · ${a.label}`}
++                >
++                  {a.label}
++                </code>
++              ))}
++              {f.assets.length > 2 && <span className="text-xs text-muted-foreground">+{f.assets.length - 2}</span>}
++            </div>
++          )}
++          {f.finding_id && !f.inherited ? (
++            <Select value={f.status} onValueChange={(v) => onStatus(f, v as FindingStatus)}>
++              <SelectTrigger size="sm" className="h-7 w-28 shrink-0 border-none px-1 shadow-none focus-visible:ring-0">
++                <StatusBadge domain="finding" value={f.status} dot />
++              </SelectTrigger>
++              <SelectContent position="popper" align="end">
++                <SelectGroup>
++                  {FINDING_STATUSES.map((st) => (
++                    <SelectItem key={st} value={st}>
++                      {statusMeta("finding", st).label}
++                    </SelectItem>
++                  ))}
++                </SelectGroup>
++              </SelectContent>
++            </Select>
++          ) : (
++            <StatusBadge domain="finding" value={f.status} dot />
++          )}
++          <span className="hidden shrink-0 text-xs text-muted-foreground md:block">
++            {new Date(f.ts).toLocaleString(intlLocale)}
++          </span>
++          {f.finding_id && (
++            <Link
++              href={
++                f.inherited
++                  ? `/function/findings/detail?id=${f.finding_id}&context_task=${contextTaskId}`
++                  : `/function/findings/detail?id=${f.finding_id}`
++              }
++              className="text-muted-foreground hover:text-primary ml-auto inline-flex shrink-0 items-center gap-0.5 text-xs md:ml-0"
++              title={t("View vulnerability details")}
++            >
++              {t("Details")}
++              <ArrowUpRightIcon className="size-3" />
++            </Link>
++          )}
++        </div>
+       </div>
+       {open && (
+-        <div className="bg-muted/30 px-4 pb-4 pl-11">
++        <div className="bg-muted/30 px-3 pb-4 sm:px-4 md:pl-11">
+           <div className="mb-1 text-xs font-medium text-muted-foreground">{t("Evidence / PoC")}</div>
+-          <pre className="overflow-auto rounded-md border bg-background p-3 font-mono text-xs whitespace-pre-wrap">
++          <pre className="overflow-auto rounded-md border bg-background p-3 font-mono text-xs whitespace-pre-wrap break-words">
+             {f.evidence}
+           </pre>
+         </div>
 diff --git a/web/src/app/(main)/function/tasks/detail/_tabs/overview-tab.tsx b/web/src/app/(main)/function/tasks/detail/_tabs/overview-tab.tsx
-index ebc5107..0e4b2ae 100644
+index ebc5107..9d9752b 100644
 --- a/web/src/app/(main)/function/tasks/detail/_tabs/overview-tab.tsx
 +++ b/web/src/app/(main)/function/tasks/detail/_tabs/overview-tab.tsx
 @@ -539,32 +539,36 @@ export function OverviewTab({ taskId }: { taskId: string }) {
@@ -740,6 +928,34 @@ index ebc5107..0e4b2ae 100644
                    </div>
                  ),
                )}
+@@ -897,23 +905,23 @@ export function OverviewTab({ taskId }: { taskId: string }) {
+           {scope.length > 0 ? (
+             <div className="flex flex-col gap-1.5">
+               {scope.map((row) => (
+-                <div key={row.id} className="flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-sm">
++                <div key={row.id} className="flex flex-wrap items-center gap-2 rounded-md border px-2.5 py-1.5 text-sm sm:flex-nowrap">
+                   <span className="bg-muted text-muted-foreground shrink-0 rounded px-1.5 py-0.5 text-xs">
+                     {SCOPE_KIND_LABELS[row.kind]}
+                   </span>
+-                  <span className="min-w-0 flex-1 truncate font-mono text-xs">{scopeValue(row)}</span>
++                  <span className="min-w-0 basis-full break-all font-mono text-xs sm:basis-auto sm:flex-1 sm:truncate">{scopeValue(row)}</span>
+                   <span className="text-muted-foreground shrink-0 text-xs">{SCOPE_SOURCE_LABELS[row.source]}</span>
+                   {row.task_id.toString() === taskId ? (
+                     <Button
+                       size="sm"
+                       variant="ghost"
+-                      className="h-6 shrink-0 px-1.5"
++                      className="ml-auto h-7 shrink-0 px-1.5 sm:ml-0 sm:h-6"
+                       onClick={() => void removeScope(row)}
+                     >
+                       <Trash2Icon className="size-3.5 text-red-500" />
+                     </Button>
+                   ) : (
+-                    <span className="text-muted-foreground shrink-0 text-xs">{t("Inherited")}</span>
++                    <span className="text-muted-foreground ml-auto shrink-0 text-xs sm:ml-0">{t("Inherited")}</span>
+                   )}
+                 </div>
+               ))}
 @@ -1318,7 +1326,7 @@ function TaskInterceptRulesCard({ taskId }: { taskId: string }) {
                    </Button>
                  </div>
@@ -839,11 +1055,37 @@ index bf26302..72bf35c 100644
        >
          <SheetHeader className="px-4">
            <SheetTitle className="flex items-center gap-2">
+diff --git a/web/src/app/(main)/system/skills/page.tsx b/web/src/app/(main)/system/skills/page.tsx
+index 099c962..35b611f 100644
+--- a/web/src/app/(main)/system/skills/page.tsx
++++ b/web/src/app/(main)/system/skills/page.tsx
+@@ -881,7 +881,7 @@ export default function SkillsPage() {
+                 {/* ── right: call stats ── */}
+                 <div className="space-y-2 lg:w-80 lg:shrink-0">
+                   <Label className="text-xs text-muted-foreground">{t("Call stats")}</Label>
+-                  <div className="grid grid-cols-3 gap-2">
++                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                     <div className="rounded-md border p-2">
+                       <p className="text-lg font-semibold tabular-nums">{selectedSkill.calls}</p>
+                       <p className="text-xs text-muted-foreground">{t("Total calls")}</p>
+diff --git a/web/src/app/(main)/system/tools/page.tsx b/web/src/app/(main)/system/tools/page.tsx
+index 5e47d59..66d4708 100644
+--- a/web/src/app/(main)/system/tools/page.tsx
++++ b/web/src/app/(main)/system/tools/page.tsx
+@@ -698,7 +698,7 @@ function CustomToolDialog({
+     <Sheet open={!!edit} onOpenChange={(o) => !o && onClose()}>
+       <SheetContent
+         side="right"
+-        className="flex flex-col gap-0 p-0 data-[side=right]:w-[45vw] data-[side=right]:sm:max-w-[45vw] data-[side=right]:min-w-[480px]"
++        className="flex flex-col gap-0 p-0 data-[side=right]:w-full data-[side=right]:sm:w-[45vw] data-[side=right]:sm:min-w-[480px] data-[side=right]:sm:max-w-[45vw]"
+       >
+         <SheetHeader className="px-4">
+           <SheetTitle>{isNew ? t("Create custom tool") : t("Edit {key}", { key: tool?.key ?? "" })}</SheetTitle>
 diff --git a/web/src/app/globals.css b/web/src/app/globals.css
-index 4ce68b3..00612c0 100644
+index 4ce68b3..6918a17 100644
 --- a/web/src/app/globals.css
 +++ b/web/src/app/globals.css
-@@ -283,3 +283,41 @@ html {
+@@ -283,3 +283,47 @@ html {
      -webkit-print-color-adjust: exact;
    }
  }
@@ -853,6 +1095,7 @@ index 4ce68b3..00612c0 100644
 +  html,
 +  body {
 +    overscroll-behavior-y: contain;
++    overflow-x: clip;
 +    -webkit-tap-highlight-color: transparent;
 +  }
 +
@@ -870,7 +1113,7 @@ index 4ce68b3..00612c0 100644
 +    font-size: max(16px, 1em);
 +  }
 +
-+  /* Clamp all drawers/sheets and dialogs strictly to viewport width on mobile */
++  /* Clamp all drawers/sheets, dialogs, popovers & hover cards strictly to viewport width on mobile */
 +  [data-slot="sheet-content"][data-side="right"],
 +  [data-slot="sheet-content"][data-side="left"] {
 +    width: 100vw !important;
@@ -883,6 +1126,11 @@ index 4ce68b3..00612c0 100644
 +    width: calc(100vw - 1.5rem) !important;
 +    max-width: calc(100vw - 1.5rem) !important;
 +    min-width: 0 !important;
++  }
++
++  [data-slot="popover-content"],
++  [data-slot="hover-card-content"] {
++    max-width: calc(100vw - 1.5rem) !important;
 +  }
 +}
 diff --git a/web/src/app/icon.png b/web/src/app/icon.png
