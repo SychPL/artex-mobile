@@ -604,6 +604,204 @@ index e9c65b9..3112f18 100644
            {selected ? (
              <ChatView
                key={selected.id}
+diff --git a/web/src/app/(main)/function/tasks/detail/_tabs/overview-tab.tsx b/web/src/app/(main)/function/tasks/detail/_tabs/overview-tab.tsx
+index ebc5107..0e4b2ae 100644
+--- a/web/src/app/(main)/function/tasks/detail/_tabs/overview-tab.tsx
++++ b/web/src/app/(main)/function/tasks/detail/_tabs/overview-tab.tsx
+@@ -539,32 +539,36 @@ export function OverviewTab({ taskId }: { taskId: string }) {
+                     </Button>
+                   </div>
+                 ) : (
+-                  <div key={g.id} className="flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-sm">
+-                    <StatusBadge domain="goal" value={g.state} />
+-                    <span className="min-w-0 flex-1 break-words">{g.text}</span>
+-                    {g.vulnclass && (
+-                      <span className="bg-muted text-muted-foreground shrink-0 rounded px-1.5 py-0.5 text-xs">
+-                        {g.vulnclass}
+-                      </span>
+-                    )}
+-                    <Button
+-                      size="sm"
+-                      variant="ghost"
+-                      className="h-6 shrink-0 px-1.5"
+-                      disabled={goalBusy}
+-                      onClick={() => startEditGoal(g)}
+-                    >
+-                      <PencilIcon className="size-3.5" />
+-                    </Button>
+-                    <Button
+-                      size="sm"
+-                      variant="ghost"
+-                      className="h-6 shrink-0 px-1.5"
+-                      disabled={goalBusy}
+-                      onClick={() => void removeGoal(g)}
+-                    >
+-                      <Trash2Icon className="size-3.5 text-red-500" />
+-                    </Button>
++                  <div key={g.id} className="flex flex-col gap-2 rounded-md border px-3 py-2 text-sm sm:flex-row sm:items-center">
++                    <div className="flex flex-wrap items-center gap-2 sm:contents">
++                      <StatusBadge domain="goal" value={g.state} />
++                      {g.vulnclass && (
++                        <span className="bg-muted text-muted-foreground shrink-0 rounded px-1.5 py-0.5 text-xs sm:order-3">
++                          {g.vulnclass}
++                        </span>
++                      )}
++                      <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:order-4 sm:ml-0">
++                        <Button
++                          size="sm"
++                          variant="ghost"
++                          className="h-7 shrink-0 px-1.5 sm:h-6"
++                          disabled={goalBusy}
++                          onClick={() => startEditGoal(g)}
++                        >
++                          <PencilIcon className="size-3.5" />
++                        </Button>
++                        <Button
++                          size="sm"
++                          variant="ghost"
++                          className="h-7 shrink-0 px-1.5 sm:h-6"
++                          disabled={goalBusy}
++                          onClick={() => void removeGoal(g)}
++                        >
++                          <Trash2Icon className="size-3.5 text-red-500" />
++                        </Button>
++                      </div>
++                    </div>
++                    <span className="min-w-0 flex-1 leading-relaxed break-words sm:order-2">{g.text}</span>
+                   </div>
+                 ),
+               )}
+@@ -667,35 +671,39 @@ export function OverviewTab({ taskId }: { taskId: string }) {
+                     </Button>
+                   </div>
+                 ) : (
+-                  <div key={c.id} className="flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-sm">
+-                    <span
+-                      className={`shrink-0 rounded px-1.5 py-0.5 text-xs ${
+-                        c.kind === "allow"
+-                          ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+-                          : "bg-red-500/15 text-red-600 dark:text-red-400"
+-                      }`}
+-                    >
+-                      {c.kind === "allow" ? t("Allow") : t("Deny")}
+-                    </span>
+-                    <span className="min-w-0 flex-1 break-words">{c.text}</span>
+-                    <Button
+-                      size="sm"
+-                      variant="ghost"
+-                      className="h-6 shrink-0 px-1.5"
+-                      disabled={conBusy}
+-                      onClick={() => startEditConstraint(c)}
+-                    >
+-                      <PencilIcon className="size-3.5" />
+-                    </Button>
+-                    <Button
+-                      size="sm"
+-                      variant="ghost"
+-                      className="h-6 shrink-0 px-1.5"
+-                      disabled={conBusy}
+-                      onClick={() => void removeConstraint(c)}
+-                    >
+-                      <Trash2Icon className="size-3.5 text-red-500" />
+-                    </Button>
++                  <div key={c.id} className="flex flex-col gap-2 rounded-md border px-3 py-2 text-sm sm:flex-row sm:items-center">
++                    <div className="flex items-center gap-2 sm:contents">
++                      <span
++                        className={`shrink-0 rounded px-1.5 py-0.5 text-xs ${
++                          c.kind === "allow"
++                            ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
++                            : "bg-red-500/15 text-red-600 dark:text-red-400"
++                        }`}
++                      >
++                        {c.kind === "allow" ? t("Allow") : t("Deny")}
++                      </span>
++                      <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:order-3 sm:ml-0">
++                        <Button
++                          size="sm"
++                          variant="ghost"
++                          className="h-7 shrink-0 px-1.5 sm:h-6"
++                          disabled={conBusy}
++                          onClick={() => startEditConstraint(c)}
++                        >
++                          <PencilIcon className="size-3.5" />
++                        </Button>
++                        <Button
++                          size="sm"
++                          variant="ghost"
++                          className="h-7 shrink-0 px-1.5 sm:h-6"
++                          disabled={conBusy}
++                          onClick={() => void removeConstraint(c)}
++                        >
++                          <Trash2Icon className="size-3.5 text-red-500" />
++                        </Button>
++                      </div>
++                    </div>
++                    <span className="min-w-0 flex-1 leading-relaxed break-words sm:order-2">{c.text}</span>
+                   </div>
+                 ),
+               )}
+@@ -1318,7 +1326,7 @@ function TaskInterceptRulesCard({ taskId }: { taskId: string }) {
+                   </Button>
+                 </div>
+               ) : (
+-                <div key={r.id} className="flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-sm">
++                <div key={r.id} className="flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-sm sm:flex-nowrap">
+                   <span
+                     className={`shrink-0 rounded px-1.5 py-0.5 text-xs ${
+                       r.action === "allow"
+@@ -1329,29 +1337,31 @@ function TaskInterceptRulesCard({ taskId }: { taskId: string }) {
+                     {r.action === "allow" ? t("Allow") : t("Block")}
+                   </span>
+                   <span className="text-muted-foreground shrink-0 text-xs">{TASK_RULE_KIND_LABEL[r.kind]}</span>
+-                  <code className="bg-muted min-w-0 flex-1 truncate rounded px-1.5 py-0.5 text-xs">{r.pattern}</code>
++                  <code className="bg-muted min-w-0 basis-full rounded px-1.5 py-0.5 text-xs break-all sm:basis-auto sm:flex-1 sm:truncate">{r.pattern}</code>
+                   {r.note && (
+-                    <span className="text-muted-foreground max-w-[120px] shrink-0 truncate text-xs">{r.note}</span>
++                    <span className="text-muted-foreground max-w-[160px] shrink-0 truncate text-xs">{r.note}</span>
+                   )}
+-                  <Switch checked={r.enabled} onCheckedChange={() => void toggle(r)} />
+-                  <Button
+-                    size="sm"
+-                    variant="ghost"
+-                    className="h-6 shrink-0 px-1.5"
+-                    disabled={busy}
+-                    onClick={() => startEdit(r)}
+-                  >
+-                    <PencilIcon className="size-3.5" />
+-                  </Button>
+-                  <Button
+-                    size="sm"
+-                    variant="ghost"
+-                    className="h-6 shrink-0 px-1.5"
+-                    disabled={busy}
+-                    onClick={() => void remove(r)}
+-                  >
+-                    <Trash2Icon className="size-3.5 text-red-500" />
+-                  </Button>
++                  <div className="ml-auto flex shrink-0 items-center gap-1 sm:ml-0">
++                    <Switch checked={r.enabled} onCheckedChange={() => void toggle(r)} />
++                    <Button
++                      size="sm"
++                      variant="ghost"
++                      className="h-7 shrink-0 px-1.5 sm:h-6"
++                      disabled={busy}
++                      onClick={() => startEdit(r)}
++                    >
++                      <PencilIcon className="size-3.5" />
++                    </Button>
++                    <Button
++                      size="sm"
++                      variant="ghost"
++                      className="h-7 shrink-0 px-1.5 sm:h-6"
++                      disabled={busy}
++                      onClick={() => void remove(r)}
++                    >
++                      <Trash2Icon className="size-3.5 text-red-500" />
++                    </Button>
++                  </div>
+                 </div>
+               ),
+             )}
 diff --git a/web/src/app/(main)/function/tasks/detail/page.tsx b/web/src/app/(main)/function/tasks/detail/page.tsx
 index 11904bb..3ab3535 100644
 --- a/web/src/app/(main)/function/tasks/detail/page.tsx
@@ -687,8 +885,11 @@ index 4ce68b3..00612c0 100644
 +    min-width: 0 !important;
 +  }
 +}
+diff --git a/web/src/app/icon.png b/web/src/app/icon.png
+index 3a5c3fa..6766ffe 100644
+Binary files a/web/src/app/icon.png and b/web/src/app/icon.png differ
 diff --git a/web/src/app/layout.tsx b/web/src/app/layout.tsx
-index cac588d..23dec27 100644
+index cac588d..721fb60 100644
 --- a/web/src/app/layout.tsx
 +++ b/web/src/app/layout.tsx
 @@ -1,6 +1,6 @@
@@ -699,7 +900,7 @@ index cac588d..23dec27 100644
  
  import { Toaster } from "@/components/ui/sonner";
  import { TooltipProvider } from "@/components/ui/tooltip";
-@@ -17,6 +17,16 @@ export const metadata: Metadata = {
+@@ -17,12 +17,23 @@ export const metadata: Metadata = {
    description: APP_CONFIG.meta.description,
  };
  
@@ -716,3 +917,40 @@ index cac588d..23dec27 100644
  export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
    const { theme_mode, theme_preset, content_layout, navbar_style, sidebar_variant, sidebar_collapsible, font } =
      PREFERENCE_DEFAULTS;
+   return (
+     <html
+       lang="en"
++      className="dark"
+       data-theme-mode={theme_mode}
+       data-theme-preset={theme_preset}
+       data-content-layout={content_layout}
+diff --git a/web/src/lib/preferences/preferences-config.ts b/web/src/lib/preferences/preferences-config.ts
+index fe56a7a..fc4c268 100644
+--- a/web/src/lib/preferences/preferences-config.ts
++++ b/web/src/lib/preferences/preferences-config.ts
+@@ -66,7 +66,7 @@ type PreferencePersistenceConfig = {
+  * Default preference values on first load.
+  */
+ export const PREFERENCE_DEFAULTS: PreferenceValueMap = {
+-  theme_mode: "light",
++  theme_mode: "dark",
+   theme_preset: "default",
+   font: "geist",
+   content_layout: "full-width",
+@@ -80,11 +80,11 @@ export const PREFERENCE_DEFAULTS: PreferenceValueMap = {
+  * You can change these per-key.
+  */
+ export const PREFERENCE_PERSISTENCE: PreferencePersistenceConfig = {
+-  theme_mode: "client-cookie",
+-  theme_preset: "client-cookie",
+-  font: "client-cookie",
+-  content_layout: "client-cookie",
+-  navbar_style: "client-cookie",
++  theme_mode: "localStorage",
++  theme_preset: "localStorage",
++  font: "localStorage",
++  content_layout: "localStorage",
++  navbar_style: "localStorage",
+   sidebar_variant: "client-cookie", // layout-critical → cannot be "localStorage"
+   sidebar_collapsible: "client-cookie", // layout-critical → cannot be "localStorage"
+ };

@@ -36,9 +36,16 @@ $build = Join-Path $root 'build'
 if (Test-Path $build) { Remove-Item -Recurse -Force $build }
 New-Item -ItemType Directory -Force -Path "$build\classes", "$build\dex", "$build\apk\lib\arm64-v8a" | Out-Null
 
-# 1. Link manifest & assets into base APK.
+# 1. Compile Android resources (custom adaptive & mipmap launcher icons) and link manifest & assets into base APK.
 #    Store .gz and .apk uncompressed (-0) so packaging is fast and AssetFileDescriptor.openFd() works directly!
-& $aapt2 link --manifest (Join-Path $root 'AndroidManifest.xml') -A $assetsSrc -0 .gz -0 .apk -I $androidJar -o "$build\base.apk" --auto-add-overlay
+$resSrc = Join-Path $root 'res'
+$linkArgs = @('link', '--manifest', (Join-Path $root 'AndroidManifest.xml'), '-A', $assetsSrc, '-0', '.gz', '-0', '.apk', '-I', $androidJar, '-o', "$build\base.apk", '--auto-add-overlay')
+if (Test-Path $resSrc) {
+    & $aapt2 compile --dir $resSrc -o "$build\res.zip"
+    if ($LASTEXITCODE -ne 0) { throw "aapt2 compile failed" }
+    $linkArgs += "$build\res.zip"
+}
+& $aapt2 @linkArgs
 if ($LASTEXITCODE -ne 0) { throw "aapt2 link failed" }
 
 # 2. Compile Java sources
