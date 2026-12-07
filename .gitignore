@@ -1,0 +1,17 @@
+# Secrets, signing keystores & runtime credentials (NEVER commit!)
+*.jks
+*.keystore
+*.key
+*.pw
+config.json
+
+# Large binary artifacts (published via GitHub Releases, not Git history)
+*.apk
+*.tar.gz
+*.zip
+*.so
+build/
+out/
+artex-app/assets/
+artex-app/jniLibs/
+executor-apk/jniLibs/

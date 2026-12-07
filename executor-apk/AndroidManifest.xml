@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.artex.executor"
+    android:versionCode="6"
+    android:versionName="1.4.1">
+
+    <uses-sdk
+        android:minSdkVersion="24"
+        android:targetSdkVersion="35" />
+
+    <!-- Minimal permissions only: NO storage, NO location, NO Termux RUN_COMMAND.
+         CONTROL_EXECUTOR signature permission is declared by com.artex.app (installed first)
+         and enforced on ExecutorService below. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <application
+        android:label="ARTEX Executor"
+        android:allowBackup="false"
+        android:extractNativeLibs="true"
+        android:usesCleartextTraffic="true">
+
+        <!-- Headless plugin APK: no LAUNCHER icon; managed transparently by com.artex.app -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="false" />
+
+        <service
+            android:name=".ExecutorService"
+            android:exported="true"
+            android:foregroundServiceType="specialUse"
+            android:permission="com.artex.permission.CONTROL_EXECUTOR">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Isolated local security-tool execution sandbox for ARTEX" />
+        </service>
+
+        <!-- Signature-protected read-only bridge so com.artex.app can install rebuilt APKs via Scoped ADB -->
+        <provider
+            android:name=".WorkspaceContentProvider"
+            android:authorities="com.artex.executor.workspace"
+            android:exported="true"
+            android:readPermission="com.artex.permission.CONTROL_EXECUTOR" />
+    </application>
+</manifest>

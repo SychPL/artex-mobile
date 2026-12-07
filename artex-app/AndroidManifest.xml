@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.artex.app"
+    android:versionCode="4"
+    android:versionName="1.4.1">
+
+    <uses-sdk
+        android:minSdkVersion="24"
+        android:targetSdkVersion="35" />
+
+    <!-- Signature-level permission declared here (installed first) and enforced by com.artex.executor -->
+    <permission
+        android:name="com.artex.permission.CONTROL_EXECUTOR"
+        android:protectionLevel="signature" />
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <uses-permission android:name="com.artex.permission.CONTROL_EXECUTOR" />
+
+    <!-- USB-OTG Host ready for ESP32 Wi-Fi companion -->
+    <uses-feature android:name="android.hardware.usb.host" android:required="false" />
+
+    <queries>
+        <package android:name="com.artex.executor" />
+    </queries>
+
+    <application
+        android:label="ARTEX"
+        android:allowBackup="false"
+        android:extractNativeLibs="true"
+        android:usesCleartextTraffic="true">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <service
+            android:name=".ControlPlaneService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Local ARTEX control plane and embedded PostgreSQL" />
+        </service>
+
+        <!-- Serves bundled headless com.artex.executor APK to Android PackageInstaller (zero ADB) -->
+        <provider
+            android:name=".ApkContentProvider"
+            android:authorities="com.artex.app.installer"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+    </application>
+</manifest>

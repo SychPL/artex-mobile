@@ -1,0 +1,690 @@
+diff --git a/agent/bbot_ingest_tool.go b/agent/bbot_ingest_tool.go
+index 135b5c6..48fefb2 100644
+--- a/agent/bbot_ingest_tool.go
++++ b/agent/bbot_ingest_tool.go
+@@ -137,12 +137,22 @@ func (t *ToolSet) runIngestBbot(ctx context.Context, in json.RawMessage, tc *act
+ 	if tc != nil {
+ 		dir = tc.WorkingDir
+ 	}
+-	f, err := openBbotOutput(t.workBase, dir, a.Path)
+-	if err != nil {
+-		return actool.Errorf("open: " + err.Error()), nil
++	var rc io.ReadCloser
++	if fnPtr := remoteReadFile.Load(); fnPtr != nil {
++		r, err := (*fnPtr)(t.workBase, dir, a.Path, scanMaxFileBytes)
++		if err != nil {
++			return actool.Errorf("open: " + err.Error()), nil
++		}
++		rc = r
++	} else {
++		f, err := openBbotOutput(t.workBase, dir, a.Path)
++		if err != nil {
++			return actool.Errorf("open: " + err.Error()), nil
++		}
++		rc = f
+ 	}
+-	defer f.Close()
+-	res, oversized, err := readBbotJSONL(f)
++	defer rc.Close()
++	res, oversized, err := readBbotJSONL(rc)
+ 	if err != nil {
+ 		return actool.Errorf("read: " + err.Error()), nil
+ 	}
+diff --git a/agent/filetools.go b/agent/filetools.go
+index ce81d21..c7b67e6 100644
+--- a/agent/filetools.go
++++ b/agent/filetools.go
+@@ -74,6 +74,13 @@ func (t *confinedFileTool) Call(_ context.Context, in json.RawMessage, tc *actoo
+ 		err     error
+ 		capture bool
+ 	)
++	if fnPtr := remoteFileTool.Load(); fnPtr != nil {
++		res, capture, err = (*fnPtr)(t.Name(), t.base, dir, in)
++		if capture && err == nil {
++			res = actool.Text(actool.Capture(tc, res.Flatten()))
++		}
++		return res, err
++	}
+ 	// Every file system access of the call, from opening the working directory on,
+ 	// runs as the executor when the privilege drop is active (filetools_identity.go).
+ 	idErr := RunAsFileToolIdentity(func() {
+diff --git a/agent/scan_ingest_tool.go b/agent/scan_ingest_tool.go
+index 2f3f7cb..50dbf4a 100644
+--- a/agent/scan_ingest_tool.go
++++ b/agent/scan_ingest_tool.go
+@@ -183,13 +183,23 @@ func (t *ToolSet) runScanIngest(ctx context.Context, in json.RawMessage, tc *act
+ 	if tc != nil {
+ 		root = tc.WorkingDir
+ 	}
+-	f, err := openScanOutputInBase(t.workBase, root, a.Path)
+-	if err != nil {
+-		return actool.Errorf(err.Error()), nil
++	var rc io.ReadCloser
++	if fnPtr := remoteReadFile.Load(); fnPtr != nil {
++		r, err := (*fnPtr)(t.workBase, root, a.Path, scanMaxFileBytes)
++		if err != nil {
++			return actool.Errorf(err.Error()), nil
++		}
++		rc = r
++	} else {
++		f, err := openScanOutputInBase(t.workBase, root, a.Path)
++		if err != nil {
++			return actool.Errorf(err.Error()), nil
++		}
++		rc = f
+ 	}
+-	defer f.Close()
++	defer rc.Close()
+ 	s := newScanIngest()
+-	if err := read(io.LimitReader(f, scanMaxFileBytes), s); err != nil {
++	if err := read(io.LimitReader(rc, scanMaxFileBytes), s); err != nil {
+ 		// The parser error can quote the file; it is not returned.
+ 		return actool.Errorf("the file could not be read as " + a.Format + " output"), nil
+ 	}
+diff --git a/cmd/artex/main.go b/cmd/artex/main.go
+index 2856fcb..972b6b9 100644
+--- a/cmd/artex/main.go
++++ b/cmd/artex/main.go
+@@ -106,6 +106,9 @@ func run() int {
+ 		// A negative uid turns the drop off; 0 (root) is refused.
+ 		execUID = flag.Int("exec-uid", server.DefaultExecUID, "uid that agent processes run as (Bash, shell, custom tools, MCP stdio); -1 turns the drop off")
+ 		execGID = flag.Int("exec-gid", server.DefaultExecGID, "gid that agent processes run as")
++		// Isolated remote executor daemon (e.g. separate Android app UID).
++		execRemote        = flag.String("exec-remote", "", "TCP address of an isolated remote executor daemon (overrides -exec-uid/-exec-gid; env ARTEX_EXEC_REMOTE)")
++		execRemoteKeyFile = flag.String("exec-remote-key-file", "", "path to shared HMAC key file (>=32 bytes, mode 0600) for -exec-remote (env ARTEX_EXEC_REMOTE_KEY_FILE)")
+ 		// Development escape of the isolation self-test, off by default.
+ 		devNoIsolation = flag.Bool(server.DevNoIsolationFlag, false, "DEVELOPMENT ONLY: on Linux as root, start even when the agent isolation self-test fails; agent processes and file tools may then read the server's keys, config and database credentials")
+ 	)
+@@ -176,8 +179,23 @@ func run() int {
+ 	})
+ 
+ 	// Agent processes run as the executor identity, never as the server's root (see
+-	// server/execpriv.go). An explicit option that cannot be applied stops the start.
+-	priv, err := server.ResolveExecPrivilege(*execUID, *execGID, flagWasSet("exec-uid") || flagWasSet("exec-gid"))
++	// server/execpriv.go). When -exec-remote (or ARTEX_EXEC_REMOTE) is configured,
++	// every agent command, custom Python tool, stdio MCP server and file tool runs
++	// on the isolated remote executor daemon (fail-closed).
++	remoteAddr := *execRemote
++	if remoteAddr == "" {
++		remoteAddr = os.Getenv("ARTEX_EXEC_REMOTE")
++	}
++	remoteKeyFile := *execRemoteKeyFile
++	if remoteKeyFile == "" {
++		remoteKeyFile = os.Getenv("ARTEX_EXEC_REMOTE_KEY_FILE")
++	}
++	var priv server.ExecPrivilege
++	if remoteAddr != "" {
++		priv, err = server.ResolveRemoteExecPrivilege(remoteAddr, remoteKeyFile)
++	} else {
++		priv, err = server.ResolveExecPrivilege(*execUID, *execGID, flagWasSet("exec-uid") || flagWasSet("exec-gid"))
++	}
+ 	if err != nil {
+ 		slog.Error("[config] resolve exec privilege failed", "err", err)
+ 		return 1
+diff --git a/db/db.go b/db/db.go
+index 93a9c36..52e3a0a 100644
+--- a/db/db.go
++++ b/db/db.go
+@@ -16,6 +16,7 @@ import (
+ 	"context"
+ 	"database/sql"
+ 	_ "embed"
++	"encoding/json"
+ 	"errors"
+ 	"fmt"
+ 	"io/fs"
+@@ -343,6 +344,26 @@ ON CONFLICT (name) DO NOTHING`,
+ 	if err := d.migrateStockBrowserMCP(); err != nil {
+ 		return fmt.Errorf("migrate browser mcp: %w", err)
+ 	}
++	// Optional Android-bundled MCP servers: REA (stdio inside isolated Executor)
++	// and android-adb (policy-enforced local ADB bridge inside Control Plane).
++	if os.Getenv("ARTEX_SEED_REA_MCP") == "1" {
++		if _, err := d.Exec(`
++INSERT INTO mcp_servers(name, transport, command, args, env, enabled)
++VALUES ('rea', 'stdio', '/usr/local/bin/rea', '["--mcp"]', '{}', true)
++ON CONFLICT (name) DO NOTHING`); err != nil {
++			return fmt.Errorf("seed rea mcp: %w", err)
++		}
++	}
++	if adbTok := strings.TrimSpace(os.Getenv("ARTEX_ANDROID_ADB_TOKEN")); adbTok != "" {
++		envJSON, _ := json.Marshal(map[string]string{"Authorization": "Bearer " + adbTok})
++		if _, err := d.Exec(`
++INSERT INTO mcp_servers(name, transport, url, env, enabled)
++VALUES ('android-adb', 'http', 'http://127.0.0.1:8791/mcp', $1, true)
++ON CONFLICT (name) DO UPDATE SET url = EXCLUDED.url, env = EXCLUDED.env`,
++			string(envJSON)); err != nil {
++			return fmt.Errorf("seed android-adb mcp: %w", err)
++		}
++	}
+ 	// NOTE: the placeholder ScopeSentry data-source MCP (empty URL + empty X-API-Key,
+ 	// disabled) is seeded directly in schema.sql §F so a raw `psql < schema.sql` init
+ 	// also gets it. schema.sql is Exec'd on every startup, so it stays idempotent.
+diff --git a/server/customtool.go b/server/customtool.go
+index cd44428..82fd5f9 100644
+--- a/server/customtool.go
++++ b/server/customtool.go
+@@ -231,6 +231,9 @@ func (s *Server) pythonInterpreter() string {
+ 	if v, ok, _ := s.m.pg.GetSetting(settingPythonInterp); ok && strings.TrimSpace(v) != "" {
+ 		return strings.TrimSpace(v)
+ 	}
++	if s.execPriv.IsRemote() {
++		return remoteDetectPython(s.execPriv)
++	}
+ 	return detectPython()
+ }
+ 
+@@ -240,7 +243,13 @@ func (s *Server) seedPythonInterpreter() {
+ 	if v, ok, _ := s.m.pg.GetSetting(settingPythonInterp); ok && strings.TrimSpace(v) != "" {
+ 		return
+ 	}
+-	if p := detectPython(); p != "" {
++	var p string
++	if s.execPriv.IsRemote() {
++		p = remoteDetectPython(s.execPriv)
++	} else {
++		p = detectPython()
++	}
++	if p != "" {
+ 		_ = s.m.pg.SetSetting(settingPythonInterp, p)
+ 		slog.Info("[custom-tool] auto-detected python interpreter", "path", p)
+ 	}
+@@ -510,6 +519,9 @@ func (s *Server) runScriptTool(ctx context.Context, key string, execRaw json.Raw
+ // instead: the executor can write workDir, so it could make workDir/.tools a
+ // symlink and have the server, which is root, create and chown a file through it.
+ func execPython(ctx context.Context, interp, key, code string, params map[string]any, workDir string, sessionEnv []string, timeout time.Duration, priv ExecPrivilege) (string, error) {
++	if priv.IsRemote() {
++		return remoteExecPython(ctx, priv, priv.CPDataDir, interp, code, params, workDir, sessionEnv, timeout)
++	}
+ 	toolsDir := filepath.Join(workDir, ".tools")
+ 	if priv.Enabled {
+ 		if priv.ScriptDir == "" {
+diff --git a/server/execpriv.go b/server/execpriv.go
+index cec2bd8..261252b 100644
+--- a/server/execpriv.go
++++ b/server/execpriv.go
+@@ -41,6 +41,41 @@ type ExecPrivilege struct {
+ 	// PrepareExecPrivilege creates it and sets it: root-owned, outside the workspace
+ 	// tree the executor can write.
+ 	ScriptDir string
++	// RemoteAddr and RemoteKeyFile configure an out-of-process isolated executor
++	// daemon (e.g. a separate Android app UID). When RemoteAddr is non-empty,
++	// every agent command, custom Python tool, stdio MCP server, file tool and
++	// scan ingester executes on the remote executor and never locally.
++	RemoteAddr    string
++	RemoteKeyFile string
++	CPDataDir     string
++}
++
++// IsRemote reports whether agent execution is delegated to an isolated remote
++// executor daemon rather than local setuid/setgid privilege drop.
++func (p ExecPrivilege) IsRemote() bool { return p.RemoteAddr != "" }
++
++// ResolveRemoteExecPrivilege validates and constructs a remote-executor
++// ExecPrivilege. It fails closed when the key file is missing or unreadable.
++func ResolveRemoteExecPrivilege(addr, keyFile string) (ExecPrivilege, error) {
++	if addr == "" {
++		return ExecPrivilege{}, fmt.Errorf("remote executor address is empty")
++	}
++	if keyFile == "" {
++		return ExecPrivilege{}, fmt.Errorf("remote executor requires -exec-remote-key-file (or ARTEX_EXEC_REMOTE_KEY_FILE)")
++	}
++	if !execPrivilegeSupported() {
++		return ExecPrivilege{}, fmt.Errorf("remote executor is not supported on this platform")
++	}
++	if info, err := os.Stat(keyFile); err != nil {
++		return ExecPrivilege{}, fmt.Errorf("remote executor key file %s: %w", keyFile, err)
++	} else if info.IsDir() {
++		return ExecPrivilege{}, fmt.Errorf("remote executor key file %s is a directory", keyFile)
++	}
++	return ExecPrivilege{
++		Enabled:       true,
++		RemoteAddr:    addr,
++		RemoteKeyFile: keyFile,
++	}, nil
+ }
+ 
+ // ResolveExecPrivilege turns the -exec-uid and -exec-gid options into an
+@@ -105,6 +140,10 @@ func execDropCommand(p ExecPrivilege, command string, args []string) (string, []
+ 	if err != nil {
+ 		return "", nil, fmt.Errorf("locate the server binary for the privilege drop: %w", err)
+ 	}
++	if p.IsRemote() {
++		out := []string{execDropArg, "0", "0", "--", command}
++		return self, append(out, args...), nil
++	}
+ 	out := []string{execDropArg, execIDString(p.UID), execIDString(p.GID), "--", command}
+ 	return self, append(out, args...), nil
+ }
+diff --git a/server/execpriv_unix.go b/server/execpriv_unix.go
+index ea549d9..f34c4af 100644
+--- a/server/execpriv_unix.go
++++ b/server/execpriv_unix.go
+@@ -3,8 +3,10 @@
+ package server
+ 
+ import (
++	"encoding/json"
+ 	"errors"
+ 	"fmt"
++	"io"
+ 	"io/fs"
+ 	"log"
+ 	"os"
+@@ -16,6 +18,7 @@ import (
+ 	"syscall"
+ 
+ 	"github.com/Autumn-27/artex/agent"
++	actool "github.com/Autumn-27/norma/tool"
+ 	"golang.org/x/sys/unix"
+ )
+ 
+@@ -270,6 +273,32 @@ func PrepareExecPrivilege(p *ExecPrivilege, dataDir, keyDir, configPath string)
+ 	if !p.Enabled {
+ 		return nil
+ 	}
++	if p.IsRemote() {
++		absData, err := filepath.Abs(dataDir)
++		if err != nil {
++			return fmt.Errorf("resolve data directory: %w", err)
++		}
++		p.CPDataDir = absData
++		if err := os.MkdirAll(absData, 0o755); err != nil {
++			return fmt.Errorf("create data directory: %w", err)
++		}
++		privCopy := *p
++		agent.SetRunDirMaker(func(base, leaf string) error {
++			return remoteMakeRunDir(privCopy, absData, leaf)
++		})
++		agent.SetSpillDirMaker(
++			func(base, dir string) error { return os.MkdirAll(dir, 0o750) },
++			func(dir string) error { return remoteSyncSpillDir(privCopy, absData, dir) },
++		)
++		agent.SetRemoteFileTool(func(name, base, dir string, in json.RawMessage) (actool.Result, bool, error) {
++			return remoteCallFileTool(privCopy, absData, name, base, dir, in)
++		})
++		agent.SetRemoteReadFile(func(base, dir, path string, maxBytes int64) (io.ReadCloser, error) {
++			return remoteReadConfinedFile(privCopy, absData, base, dir, path, maxBytes)
++		})
++		log.Printf("[exec] agent processes and file tools delegated to remote executor %s", p.RemoteAddr)
++		return nil
++	}
+ 	gid := int(p.GID)
+ 	if err := shareRunDirs(dataDir, gid); err != nil {
+ 		return fmt.Errorf("share the run directories with the executor group: %w", err)
+@@ -422,7 +451,7 @@ func shareSpillFiles(dir string, gid int) error {
+ // shareRestoredSpillDir puts the ownership back on a spill directory that was
+ // restored from an archive: the package keeps neither owners nor directory modes.
+ func shareRestoredSpillDir(p ExecPrivilege, dir string) error {
+-	if !p.Enabled {
++	if !p.Enabled || p.IsRemote() {
+ 		return nil
+ 	}
+ 	gid := int(p.GID)
+@@ -536,7 +565,7 @@ func shareRunDir(leaf string, gid int) error {
+ // shareRestoredTaskDir puts the run-directory layout back on a task directory that
+ // was restored from an archive: the package keeps neither owners nor directory modes.
+ func shareRestoredTaskDir(p ExecPrivilege, taskDir string) error {
+-	if !p.Enabled {
++	if !p.Enabled || p.IsRemote() {
+ 		return nil
+ 	}
+ 	return shareTaskDir(taskDir, int(p.GID))
+@@ -625,10 +654,6 @@ func InstallBashShim(p ExecPrivilege) error {
+ 	if !p.Enabled {
+ 		return nil
+ 	}
+-	realBash, err := exec.LookPath("bash")
+-	if err != nil {
+-		return fmt.Errorf("bash is needed for the agent shell: %w", err)
+-	}
+ 	self, err := os.Executable()
+ 	if err != nil {
+ 		return fmt.Errorf("locate the server binary: %w", err)
+@@ -647,6 +672,25 @@ func InstallBashShim(p ExecPrivilege) error {
+ 	if err := os.Symlink(self, filepath.Join(dir, "bash")); err != nil {
+ 		return fmt.Errorf("create the bash shim: %w", err)
+ 	}
++	if p.IsRemote() {
++		if err := os.Setenv(envExecRemoteAddr, p.RemoteAddr); err != nil {
++			return err
++		}
++		if err := os.Setenv(envExecRemoteKeyFile, p.RemoteKeyFile); err != nil {
++			return err
++		}
++		if err := os.Setenv(envExecRemoteCPData, p.CPDataDir); err != nil {
++			return err
++		}
++		if err := os.Setenv(envExecBash, "bash"); err != nil {
++			return err
++		}
++		return os.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
++	}
++	realBash, err := exec.LookPath("bash")
++	if err != nil {
++		return fmt.Errorf("bash is needed for the agent shell: %w", err)
++	}
+ 	if err := os.Setenv(envExecBash, realBash); err != nil {
+ 		return err
+ 	}
+@@ -661,13 +705,14 @@ func InstallBashShim(p ExecPrivilege) error {
+ 
+ // RunExecShimIfRequested makes the process a privilege-drop shim when it was started
+ // as one: as bash through the PATH shim, or as artex __artex-exec-drop for an MCP
+-// stdio command; or the isolation self-test probe (isolation_unix.go). It exits or
+-// execs the target; it returns only for an ordinary start.
++// stdio command; or the isolation self-test probe (isolation_unix.go); or the
++// isolated remote executor daemon (__artex-executor). It exits or execs the target;
++// it returns only for an ordinary start.
+ func RunExecShimIfRequested(argv []string) {
+ 	if len(argv) == 0 {
+ 		return
+ 	}
+-	if filepath.Base(argv[0]) == "bash" && os.Getenv(envExecBash) != "" {
++	if filepath.Base(argv[0]) == "bash" && (os.Getenv(envExecBash) != "" || os.Getenv(envExecRemoteAddr) != "") {
+ 		runBashShim(argv)
+ 	}
+ 	if len(argv) >= 2 && argv[1] == execDropArg {
+@@ -676,9 +721,17 @@ func RunExecShimIfRequested(argv []string) {
+ 	if len(argv) >= 2 && argv[1] == isolationProbeArg {
+ 		runIsolationProbeMain()
+ 	}
++	if len(argv) >= 2 && argv[1] == execRemoteDaemonArg {
++		runRemoteExecutorDaemon(argv[2:])
++	}
+ }
+ 
+ func runBashShim(argv []string) {
++	if os.Getenv(envExecRemoteAddr) != "" {
++		remoteArgv := append([]string{"bash"}, argv[1:]...)
++		runRemoteExecShim(remoteArgv)
++		return
++	}
+ 	// PR_SET_NO_NEW_PRIVS is per thread, so the thread that sets it must be the one
+ 	// that execs. The lock is never released: the process is replaced by exec.
+ 	runtime.LockOSThread()
+@@ -721,13 +774,17 @@ func enterExecutor(uid, gid int) error {
+ 
+ // runDropShim handles: <uid> <gid> -- <command> <args...>.
+ func runDropShim(args []string) {
+-	runtime.LockOSThread() // same reason as runBashShim: the flag is per thread
+-	if len(args) < 3 || args[2] != "--" {
++	if len(args) < 4 || args[2] != "--" {
+ 		shimFail(errors.New("drop shim needs <uid> <gid> -- <command> [args]"))
+ 	}
++	if os.Getenv(envExecRemoteAddr) != "" {
++		runRemoteExecShim(args[3:])
++		return
++	}
++	runtime.LockOSThread() // same reason as runBashShim: the flag is per thread
+ 	uid, errU := strconv.Atoi(args[0])
+ 	gid, errG := strconv.Atoi(args[1])
+-	if errU != nil || errG != nil || len(args) < 4 {
++	if errU != nil || errG != nil {
+ 		shimFail(errors.New("drop shim: malformed identity or command"))
+ 	}
+ 	command := args[3]
+diff --git a/server/isolation.go b/server/isolation.go
+index ab5fd43..78095a1 100644
+--- a/server/isolation.go
++++ b/server/isolation.go
+@@ -79,9 +79,13 @@ func EnforceIsolation(goos string, p ExecPrivilege, selfTest error, devEscape bo
+ }
+ 
+ // isolationRequired reports whether the host can isolate agents, so that a failed
+-// self-test means broken isolation: Linux, with the privilege drop on (root).
++// self-test means broken isolation: remote executor mode, or Linux/Android with
++// the privilege drop on (root).
+ func isolationRequired(goos string, p ExecPrivilege) bool {
+-	return goos == "linux" && p.Enabled
++	if p.IsRemote() {
++		return true
++	}
++	return (goos == "linux" || goos == "android") && p.Enabled
+ }
+ 
+ // degradedBanner is the warning a degraded start logs. escaped is set when the start
+diff --git a/server/isolation_unix.go b/server/isolation_unix.go
+index 41f89fe..412c3bf 100644
+--- a/server/isolation_unix.go
++++ b/server/isolation_unix.go
+@@ -65,6 +65,9 @@ func IsolationSelfTest(p ExecPrivilege, t IsolationTargets) error {
+ 	if !p.Enabled {
+ 		return errors.New("agent processes run with the server's identity: the privilege drop is off (the server is not root, or -exec-uid is negative)")
+ 	}
++	if p.IsRemote() {
++		return runRemoteIsolationSelfTest(p, t)
++	}
+ 	spec := isolationSpec(p, t)
+ 	failures := fileToolIsolationFailures(spec.Unreadable)
+ 	if t.DSN != "" && len(spec.DB) == 0 {
+diff --git a/web/src/app/(main)/_components/main-content.tsx b/web/src/app/(main)/_components/main-content.tsx
+index fdf05cb..cdcb68a 100644
+--- a/web/src/app/(main)/_components/main-content.tsx
++++ b/web/src/app/(main)/_components/main-content.tsx
+@@ -18,6 +18,7 @@ import { AccountSwitcher } from "./sidebar/account-switcher";
+ import { LayoutControls } from "./sidebar/layout-controls";
+ import { SearchDialog } from "./sidebar/search-dialog";
+ import { ThemeSwitcher } from "./sidebar/theme-switcher";
++import { MobileBottomNav } from "./mobile-bottom-nav";
+ 
+ // Task detail pages stay as-is: they bring their own header/Tabs and padding, so no extra global header or padding is stacked here.
+ function isFullBleed(pathname: string) {
+@@ -96,7 +97,10 @@ export function MainContent({ children }: { children: ReactNode }) {
+       <>
+         {isolationBanner}
+         {updateBanner}
+-        {children}
++        <div className="flex min-h-0 min-w-0 flex-1 flex-col pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:pb-0">
++          {children}
++        </div>
++        <MobileBottomNav />
+       </>
+     );
+   }
+@@ -111,28 +115,33 @@ export function MainContent({ children }: { children: ReactNode }) {
+           "[html[data-navbar-style=sticky]_&]:sticky [html[data-navbar-style=sticky]_&]:top-0 [html[data-navbar-style=sticky]_&]:z-50 [html[data-navbar-style=sticky]_&]:overflow-hidden [html[data-navbar-style=sticky]_&]:rounded-t-[inherit] [html[data-navbar-style=sticky]_&]:bg-background/50 [html[data-navbar-style=sticky]_&]:backdrop-blur-md",
+         )}
+       >
+-        <div className="flex w-full items-center justify-between px-4 lg:px-6">
++        <div className="flex w-full items-center justify-between px-3 sm:px-4 lg:px-6">
+           <div className="flex items-center gap-1 lg:gap-2">
+             <SidebarTrigger className="-ml-1" />
+             <Separator
+               orientation="vertical"
+-              className="mx-2 data-[orientation=vertical]:h-4 data-[orientation=vertical]:self-center"
++              className="mx-1.5 hidden data-[orientation=vertical]:h-4 data-[orientation=vertical]:self-center sm:block lg:mx-2"
+             />
+             <SearchDialog />
+           </div>
+-          <div className="flex items-center gap-2">
++          <div className="flex items-center gap-1.5 sm:gap-2">
+             {version && (
+-              <span className="font-medium text-muted-foreground text-xs tabular-nums">{t("Version · {version}", { version })}</span>
++              <span className="hidden font-medium text-muted-foreground text-xs tabular-nums md:inline">
++                {t("Version · {version}", { version })}
++              </span>
+             )}
+-            <LayoutControls />
++            <div className="hidden md:block">
++              <LayoutControls />
++            </div>
+             <ThemeSwitcher />
+             <AccountSwitcher users={[currentUser]} />
+           </div>
+         </div>
+       </header>
+-      <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden p-4 has-data-[content-padding=false]:p-0 md:p-6 md:has-data-[content-padding=false]:p-0">
++      <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden p-3 pb-[calc(4.25rem+env(safe-area-inset-bottom))] has-data-[content-padding=false]:p-0 has-data-[content-padding=false]:pb-[calc(3.5rem+env(safe-area-inset-bottom))] sm:p-4 md:p-6 md:pb-6 md:has-data-[content-padding=false]:p-0">
+         {children}
+       </div>
++      <MobileBottomNav />
+     </>
+   );
+ }
+diff --git a/web/src/app/(main)/chat/page.tsx b/web/src/app/(main)/chat/page.tsx
+index e9c65b9..3112f18 100644
+--- a/web/src/app/(main)/chat/page.tsx
++++ b/web/src/app/(main)/chat/page.tsx
+@@ -1050,6 +1050,7 @@ export default function ChatPage() {
+   const [selectedId, setSelectedId] = React.useState<number | null>(null);
+   const [sourceRequested, setSourceRequested] = React.useState(false);
+   const [convsLoaded, setConvsLoaded] = React.useState(false);
++  const [mobileListOpen, setMobileListOpen] = React.useState(false);
+   const selectConversation = React.useCallback((id: number | null) => {
+     if (id !== selectedId) {
+       const url = new URL(window.location.href);
+@@ -1058,6 +1059,7 @@ export default function ChatPage() {
+       window.history.replaceState(null, "", url);
+     }
+     setSelectedId(id);
++    setMobileListOpen(false);
+   }, [selectedId]);
+ 
+   const [renamingId, setRenamingId] = React.useState<number | null>(null);
+@@ -1364,11 +1366,43 @@ export default function ChatPage() {
+   return (
+     <div
+       data-content-padding="false"
+-      className="flex h-[calc(100svh-3rem)] min-w-0 flex-col overflow-hidden p-3 sm:p-4 md:h-[calc(100svh-4rem)] md:p-6"
++      className="flex h-[calc(100svh-6.5rem-env(safe-area-inset-bottom))] min-w-0 flex-col overflow-hidden p-2 sm:p-3 md:h-[calc(100svh-4rem)] md:p-6"
+     >
+-      <div className="grid min-h-0 min-w-0 flex-1 grid-cols-1 grid-rows-[minmax(10rem,15rem)_minmax(0,1fr)] gap-3 md:grid-cols-[18rem_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)] md:gap-4">
+-        {/* left: conversation list */}
+-        <div className="bg-card flex flex-col overflow-hidden rounded-lg border">
++      {/* Mobile-only compact chat switcher bar (replaces cramped stacked list on narrow screens) */}
++      <div className="mb-2 flex items-center gap-2 rounded-lg border bg-card px-2 py-1.5 md:hidden">
++        <Button
++          type="button"
++          size="sm"
++          variant="outline"
++          className="h-8 shrink-0 gap-1.5 px-2.5 text-xs"
++          onClick={() => setMobileListOpen((v) => !v)}
++        >
++          <ListChecksIcon className="size-3.5" />
++          <span>{mobileListOpen ? t("Done") : `${convs.length}`}</span>
++        </Button>
++        <div className="min-w-0 flex-1 truncate text-xs font-medium">
++          {selected ? (selected.title || t("New conversation")) : t("New conversation")}
++        </div>
++        <Button
++          type="button"
++          size="icon-sm"
++          variant="default"
++          className="size-8 shrink-0"
++          aria-label={t("New conversation")}
++          onClick={() => selectConversation(null)}
++        >
++          <PlusIcon className="size-4" />
++        </Button>
++      </div>
++
++      <div className="grid min-h-0 min-w-0 flex-1 grid-cols-1 gap-3 md:grid-cols-[18rem_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)] md:gap-4">
++        {/* left: conversation list (drawer-like fullscreen toggle on mobile, fixed rail on md+) */}
++        <div
++          className={cn(
++            "bg-card flex flex-col overflow-hidden rounded-lg border",
++            mobileListOpen ? "flex min-h-0 flex-1" : "hidden md:flex",
++          )}
++        >
+           <div className="flex flex-col gap-2 border-b p-2">
+             <Button size="sm" className="w-full" onClick={() => selectConversation(null)}>
+               <PlusIcon /> {t("New conversation")}
+@@ -1522,7 +1556,12 @@ export default function ChatPage() {
+         </div>
+ 
+         {/* right: chat view */}
+-        <div className="bg-card flex min-w-0 flex-col overflow-hidden rounded-lg border">
++        <div
++          className={cn(
++            "bg-card min-w-0 flex-col overflow-hidden rounded-lg border",
++            mobileListOpen ? "hidden md:flex" : "flex min-h-0 flex-1",
++          )}
++        >
+           {selected ? (
+             <ChatView
+               key={selected.id}
+diff --git a/web/src/app/(main)/function/tasks/detail/page.tsx b/web/src/app/(main)/function/tasks/detail/page.tsx
+index 11904bb..3ab3535 100644
+--- a/web/src/app/(main)/function/tasks/detail/page.tsx
++++ b/web/src/app/(main)/function/tasks/detail/page.tsx
+@@ -380,8 +380,8 @@ function TaskDetailInner() {
+   return (
+     <Tabs value={tab} onValueChange={setTab} className="flex flex-1 flex-col gap-0">
+       {/* Top fixed area */}
+-      <header className="sticky top-0 z-10 flex flex-col gap-2 border-b bg-background/95 px-4 py-2.5 backdrop-blur lg:px-6">
+-        <div className="flex items-center gap-2">
++      <header className="sticky top-0 z-10 flex flex-col gap-2 border-b bg-background/95 px-3 py-2.5 backdrop-blur sm:px-4 lg:px-6">
++        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+           <SidebarTrigger className="-ml-1" />
+           <Button asChild variant="ghost" size="icon" className="size-7">
+             <Link href="/function/tasks">
+@@ -450,7 +450,7 @@ function TaskDetailInner() {
+       </header>
+ 
+       {/* Tab content */}
+-      <div className="flex-1 p-4 lg:p-6">
++      <div className="flex-1 p-3 sm:p-4 lg:p-6">
+         <TabsContent value="sessions" className="mt-0">
+           <SessionsTab taskId={id} taskPaused={task?.status === "paused"} />
+         </TabsContent>
+diff --git a/web/src/app/globals.css b/web/src/app/globals.css
+index 4ce68b3..b0f5a5c 100644
+--- a/web/src/app/globals.css
++++ b/web/src/app/globals.css
+@@ -283,3 +283,26 @@ html {
+     -webkit-print-color-adjust: exact;
+   }
+ }
++
++/* Mobile-first touch and viewport optimizations (Android WebView / S24 Ultra) */
++@media (max-width: 767px) {
++  html,
++  body {
++    overscroll-behavior-y: contain;
++    -webkit-tap-highlight-color: transparent;
++  }
++
++  button,
++  a,
++  [role="button"],
++  [role="tab"] {
++    touch-action: manipulation;
++  }
++
++  /* Prevent Android/iOS WebView auto-zoom on form field focus */
++  input,
++  textarea,
++  select {
++    font-size: max(16px, 1em);
++  }
++}
+diff --git a/web/src/app/layout.tsx b/web/src/app/layout.tsx
+index cac588d..23dec27 100644
+--- a/web/src/app/layout.tsx
++++ b/web/src/app/layout.tsx
+@@ -1,6 +1,6 @@
+ import type { ReactNode } from "react";
+ 
+-import type { Metadata } from "next";
++import type { Metadata, Viewport } from "next";
+ 
+ import { Toaster } from "@/components/ui/sonner";
+ import { TooltipProvider } from "@/components/ui/tooltip";
+@@ -17,6 +17,16 @@ export const metadata: Metadata = {
+   description: APP_CONFIG.meta.description,
+ };
+ 
++export const viewport: Viewport = {
++  width: "device-width",
++  initialScale: 1,
++  viewportFit: "cover",
++  themeColor: [
++    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
++    { media: "(prefers-color-scheme: dark)", color: "#09090b" },
++  ],
++};
++
+ export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
+   const { theme_mode, theme_preset, content_layout, navbar_style, sidebar_variant, sidebar_collapsible, font } =
+     PREFERENCE_DEFAULTS;

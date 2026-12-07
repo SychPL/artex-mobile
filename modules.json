@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "repo": "sychpl/artex-mobile",
+  "release": "v1.4.0",
+  "modules": [
+    {
+      "id": "apk-studio",
+      "name": "APK Studio (JDK 25 + JADX + Apktool + Android SDK 35/37)",
+      "description": "Lokalna dekompilacja, modyfikacja i kompilacja APK bezpośrednio na telefonie (OpenJDK 25 ARM64, JADX 1.5.7, Apktool 3.0.3, aapt2 37.0.0, d8, zipalign, apksigner, android.jar API 35, artex-build-apk).",
+      "version": "1.4.0",
+      "size_bytes": 223332285,
+      "sha256": "7738e422b63555e66dc2a276f6479446a987d64638bb777c0969ab2cb901866b",
+      "requires": [],
+      "url": "https://github.com/sychpl/artex-mobile/releases/download/v1.4.0/module-apk-studio-arm64.tar.gz"
+    },
+    {
+      "id": "ghidra-arm64",
+      "name": "Ghidra 12.1.4 ARM64 Headless (backend dla REA MCP)",
+      "description": "Pełny dekompilator C/C++ Ghidra 12.1.4 z natywną binarką linux_arm_64/decompile, w 100% zweryfikowany z rea@6.4.0. Wymaga modułu apk-studio (OpenJDK 25).",
+      "version": "12.1.4",
+      "size_bytes": 497817732,
+      "sha256": "e674a2b88042affd368d9c935e3a1a669146cf27d2663c5275a11723eedba218",
+      "requires": ["apk-studio"],
+      "url": "https://github.com/sychpl/artex-mobile/releases/download/v1.4.0/module-ghidra-12.1.4-arm64.tar.gz"
+    }
+  ]
+}
