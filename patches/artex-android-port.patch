@@ -628,11 +628,24 @@ index 11904bb..3ab3535 100644
          <TabsContent value="sessions" className="mt-0">
            <SessionsTab taskId={id} taskPaused={task?.status === "paused"} />
          </TabsContent>
+diff --git a/web/src/app/(main)/system/llm/page.tsx b/web/src/app/(main)/system/llm/page.tsx
+index bf26302..72bf35c 100644
+--- a/web/src/app/(main)/system/llm/page.tsx
++++ b/web/src/app/(main)/system/llm/page.tsx
+@@ -543,7 +543,7 @@ function ProfileSheet({
+     <Sheet open={open} onOpenChange={onOpenChange}>
+       <SheetContent
+         side="right"
+-        className="flex flex-col gap-0 p-0 data-[side=right]:min-w-[420px] data-[side=right]:sm:max-w-xl"
++        className="flex flex-col gap-0 p-0 data-[side=right]:w-full data-[side=right]:sm:min-w-[420px] data-[side=right]:sm:max-w-xl"
+       >
+         <SheetHeader className="px-4">
+           <SheetTitle className="flex items-center gap-2">
 diff --git a/web/src/app/globals.css b/web/src/app/globals.css
-index 4ce68b3..b0f5a5c 100644
+index 4ce68b3..00612c0 100644
 --- a/web/src/app/globals.css
 +++ b/web/src/app/globals.css
-@@ -283,3 +283,26 @@ html {
+@@ -283,3 +283,41 @@ html {
      -webkit-print-color-adjust: exact;
    }
  }
@@ -657,6 +670,21 @@ index 4ce68b3..b0f5a5c 100644
 +  textarea,
 +  select {
 +    font-size: max(16px, 1em);
++  }
++
++  /* Clamp all drawers/sheets and dialogs strictly to viewport width on mobile */
++  [data-slot="sheet-content"][data-side="right"],
++  [data-slot="sheet-content"][data-side="left"] {
++    width: 100vw !important;
++    max-width: 100vw !important;
++    min-width: 0 !important;
++  }
++
++  [data-slot="dialog-content"],
++  [data-slot="alert-dialog-content"] {
++    width: calc(100vw - 1.5rem) !important;
++    max-width: calc(100vw - 1.5rem) !important;
++    min-width: 0 !important;
 +  }
 +}
 diff --git a/web/src/app/layout.tsx b/web/src/app/layout.tsx
